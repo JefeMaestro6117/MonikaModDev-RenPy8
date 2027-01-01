@@ -21,7 +21,8 @@ default persistent._mas_is_backup = False
 
 python early in mas_per_check:
     import __main__
-    import cPickle
+    import pickle as cPickle
+    import zlib
     import os
     import datetime
     import shutil
@@ -108,10 +109,10 @@ python early in mas_per_check:
         """
         per_file = None
         try:
-            per_file = file(_tp_persistent, "rb")
-            per_data = per_file.read().decode("zlib")
+            per_file = open(_tp_persistent, "rb")
+            per_data = zlib.decompress(per_file.read())
             per_file.close()
-            actual_data = cPickle.loads(per_data)
+            actual_data = renpy.compat.pickle.loads(per_data)
 
             if get_data:
                 return True, actual_data
@@ -693,13 +694,13 @@ init -900 python:
 
         # the seen ever dict must be iterated through
         from store.mas_ev_data_ver import _verify_str
-        for seen_ever_key in persistent._seen_ever.keys():
+        for seen_ever_key in list(persistent._seen_ever.keys()):
             if not _verify_str(seen_ever_key):
                 persistent._seen_ever.pop(seen_ever_key)
 
         # the seen images dict must be iterated through
         # NOTE: we only want to keep non-monika sprite images
-        for seen_images_key in persistent._seen_images.keys():
+        for seen_images_key in list(persistent._seen_images.keys()):
             if (
                     len(seen_images_key) > 0
                     and seen_images_key[0] == "monika"

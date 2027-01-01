@@ -229,7 +229,7 @@ init python in mas_sprites:
         IN:
             exp - spritecode to generate
         """
-        exp = unicode(exp)
+        exp = str(exp)
 
         if is_wink_sprite(exp):
             generate_wink_sprite(exp)

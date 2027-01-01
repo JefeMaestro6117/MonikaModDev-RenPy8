@@ -2077,6 +2077,9 @@ init -10 python:
                 return self.background_id == other.background_id
             return NotImplemented
 
+        def __hash__(self):
+            return hash(self.background_id)
+
         def __ne__(self, other):
             result = self.__eq__(other)
             if result is NotImplemented:
@@ -2713,7 +2716,7 @@ init -20 python in mas_background:
         """
         Builds all background objects using current time settings.
         """
-        for flt_bg in BACKGROUND_MAP.itervalues():
+        for flt_bg in BACKGROUND_MAP.values():
             flt_bg.build()
 
 
@@ -2772,7 +2775,7 @@ init -20 python in mas_background:
         if store.persistent._mas_background_MBGdata is None:
             return
 
-        for mbg_id, mbg_data in store.persistent._mas_background_MBGdata.iteritems():
+        for mbg_id, mbg_data in store.persistent._mas_background_MBGdata.items():
             mbg_obj = BACKGROUND_MAP.get(mbg_id, None)
             if mbg_obj is not None:
                 mbg_obj.fromTuple(mbg_data)
@@ -2781,7 +2784,7 @@ init -20 python in mas_background:
         """
         Saves MASBackground data from bg map into persistent
         """
-        for mbg_id, mbg_obj in BACKGROUND_MAP.iteritems():
+        for mbg_id, mbg_obj in BACKGROUND_MAP.items():
             store.persistent._mas_background_MBGdata[mbg_id] = mbg_obj.toTuple()
 
     def getUnlockedBGCount():
@@ -2789,7 +2792,7 @@ init -20 python in mas_background:
         Gets the number of unlocked backgrounds
         """
         unlocked_count = 0
-        for mbg_obj in BACKGROUND_MAP.itervalues():
+        for mbg_obj in BACKGROUND_MAP.values():
             unlocked_count += int(mbg_obj.unlocked)
 
         return unlocked_count
@@ -3246,7 +3249,7 @@ init -1 python:
 init 1 python in mas_background:
 
     # verify all backgrounds
-    for flt_bg in BACKGROUND_MAP.itervalues():
+    for flt_bg in BACKGROUND_MAP.values():
         flt_bg.verify()
 
 #START: Image definitions
@@ -3321,7 +3324,7 @@ label monika_change_background_loop:
 
         backgrounds = [
             (bg_obj.prompt, bg_obj, False, False)
-            for bg_id, bg_obj in mas_background.BACKGROUND_MAP.iteritems()
+            for bg_id, bg_obj in mas_background.BACKGROUND_MAP.items()
             if predicate(bg_id, bg_obj)
         ]
         backgrounds.sort()

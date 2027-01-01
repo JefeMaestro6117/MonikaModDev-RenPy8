@@ -3,6 +3,10 @@
 import sys
 import os
 import tempfile
+if sys.platform != 'win32':
+    import fcntl
+else:
+    fcntl = None
 # import logging
 
 class SingleInstanceException(BaseException):
@@ -60,7 +64,6 @@ class SingleInstance:
 
         # non Windows
         else:
-            import fcntl
             self.fp = open(self.lockfile, 'w')
             self.fp.flush()
             try:
@@ -84,21 +87,19 @@ class SingleInstance:
             if sys.platform == 'win32':
                 if hasattr(self, 'fd'):
                     os.close(self.fd)
-                    os.unlink(self.lockfile)
+                    if os.path.exists(self.lockfile):
+                        os.unlink(self.lockfile)
 
             else:
-                import fcntl
-                fcntl.lockf(self.fp, fcntl.LOCK_UN)
-                # os.close(self.fp)
+                if hasattr(self, 'fp') and not self.fp.closed:
+                    if fcntl is not None:
+                        fcntl.lockf(self.fp, fcntl.LOCK_UN)
+                    self.fp.close()
                 if os.path.isfile(self.lockfile):
                     os.unlink(self.lockfile)
 
         except Exception as e:
-            # if logger:
-            #     logger.warning(e)
-            # else:
-            #     print("Unloggable error: %s" % e)
-            sys.exit(-1)
+            pass
 
 # def f(name):
 #     tmp = logger.level

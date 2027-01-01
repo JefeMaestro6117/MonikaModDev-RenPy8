@@ -35,12 +35,8 @@ init -1 python:
 
     # custom displayable for the updater screen
     class MASUpdaterDisplayable(renpy.Displayable):
-        # this displayable will handle UpdateVersion on its own while enabling
-        # interactions
-        # since UpdateVersion occurs in a background thread, we want to
-        # handle most logic in the render function, despite the
-        # event-driven framework
-        # see RET_VAL constants for return value mechanics
+        # Handles checking for updates and downloading the release .zip
+        # into updates_pendientes/ without extracting or overwriting game files.
 
         import pygame # mouse stuff
         import time # for timeouts
@@ -52,7 +48,7 @@ init -1 python:
         BUTTON_BOT_SPACE = 50
         BUTTON_SPACING = 10
 
-        FRAME_WIDTH = 500
+        FRAME_WIDTH = 560
         FRAME_HEIGHT = 250
 
         VIEW_WIDTH = 1280
@@ -74,41 +70,50 @@ init -1 python:
         RET_VAL_CANCEL = -2
         RET_VAL_OK = -1
         RET_VAL_UPDATE = 1
+        RET_VAL_ALREADY_DOWNLOADED = 2
 
         # STATES
 
-        # prior to checking for an update. This is visiually the same as
+        # prior to checking for an update. This is visually the same as
         # checking for an update.
         STATE_PRECHECK = -1
 
-        # checknig for an update. This should also be the inital state
+        # checking for an update. This should also be the initial state
         # update button disabled, cancel button clickable
         STATE_CHECKING = 0
 
-        # update found
-        # we found an update.
-        # update and cancel enabled
+        # update found (not yet downloaded)
+        # download and cancel enabled
         STATE_BEHIND = 1
 
         # no update found
-        # we are at the current verison
+        # we are at the current version
         # update and cancel hidden, ok button is shown and enabled
         STATE_UPDATED = 2
 
         # timeout
         # we timed out.
-        # Update button becomes try again and is enabled. Cancel button enabled
+        # Retry button enabled, cancel button enabled
         STATE_TIMEOUT = 3
 
-        # in correct response from server
+        # incorrect response from server
         # didnt get an OK
-        # Update button becomes retry and is enabled. cancel button enabled
+        # Retry button enabled, cancel button enabled
         STATE_NO_OK = 4
 
         # json decoding error
         # didnt get a valid json from server
-        # Update button becomes retry and is enabled. cancel button enabled
+        # Retry button enabled, cancel button enabled
         STATE_BAD_JSON = 5
+
+        # update already downloaded in updates_pendientes/
+        STATE_ALREADY_DOWNLOADED = 6
+
+        # downloading update .zip to updates_pendientes/
+        STATE_DOWNLOADING = 7
+
+        # error downloading update .zip
+        STATE_DOWNLOAD_ERROR = 8
 
 
         def __init__(self, update_link, start_state=None):
@@ -118,6 +123,11 @@ init -1 python:
             super(renpy.Displayable, self).__init__()
 
             self.update_link = update_link
+            self.latest_version = ""
+            self.downloaded_filename = ""
+            self.downloaded_filepath = ""
+            self._mod_info = None
+            self._download_error = ""
 
             # background tile
             # hangman frame color (50% trans)
@@ -187,8 +197,19 @@ init -1 python:
                 activate_sound=gui.activate_sound
             )
 
+            self._button_cancel_center = MASButtonDisplayable.create_stb(
+                _("Cancel"),
+                False,
+                button_center_x,
+                button_center_y,
+                self.BUTTON_WIDTH,
+                self.BUTTON_HEIGHT,
+                hover_sound=gui.hover_sound,
+                activate_sound=gui.activate_sound
+            )
+
             self._button_update = MASButtonDisplayable.create_stb(
-                _("Update"),
+                _("Download"),
                 True,
                 button_left_x,
                 button_left_y,
@@ -252,6 +273,30 @@ init -1 python:
                 color="#ffe6f4",
                 outlines=[]
             )
+            self._text_downloading = Text(
+                _("Downloading update package..."),
+                font=gui.default_font,
+                size=gui.text_size,
+                color="#ffe6f4",
+                outlines=[],
+                text_align=0.5
+            )
+            self._text_already_downloaded = Text(
+                _("Update already downloaded!"),
+                font=gui.default_font,
+                size=gui.text_size,
+                color="#ffe6f4",
+                outlines=[],
+                text_align=0.5
+            )
+            self._text_download_error = Text(
+                _("Failed to download update."),
+                font=gui.default_font,
+                size=gui.text_size,
+                color="#ffe6f4",
+                outlines=[],
+                text_align=0.5
+            )
 
             # grouped buttons
             self._checking_buttons = [
@@ -260,20 +305,21 @@ init -1 python:
             ]
             self._behind_buttons = self._checking_buttons
             self._updated_buttons = [self._button_ok]
+            self._downloading_buttons = [self._button_cancel_center]
             self._timeout_buttons = [
                 self._button_retry,
                 self._button_cancel,
             ]
 
-            # inital state
+            # initial state
             if not config.developer or start_state is None:
                 start_state = self.STATE_PRECHECK
             self._state = start_state
 
-            # inital button states
+            # initial button states
             self._button_update.disable()
 
-            # inital time
+            # initial time
             self._prev_time = time.time()
 
             # retry clicked?
@@ -282,12 +328,58 @@ init -1 python:
             # thread stuff
             self._check_thread = None
             self._thread_result = list()
+            self._check_info = dict()
+
+            # download thread stuff
+            self._download_thread = None
+            self._download_result = list()
+            self._download_cancel = threading.Event()
+            self._download_progress = [0, 0]
+
+
+        def _make_text(self, msg):
+            return Text(
+                msg,
+                font=gui.default_font,
+                size=gui.text_size,
+                color="#ffe6f4",
+                outlines=[],
+                text_align=0.5
+            )
+
+
+        def _startDownload(self):
+            """
+            Launches the background thread to download the update .zip into
+            updates_pendientes/ without extracting it.
+            """
+            self._download_result = list()
+            self._download_cancel = threading.Event()
+            self._download_progress = [0, 0]
+            self._download_error = ""
+            self._state = self.STATE_DOWNLOADING
+
+            def _progress_cb(downloaded, total):
+                self._download_progress[0] = downloaded
+                self._download_progress[1] = total
+
+            def _worker():
+                res = store.mas_updater.downloadUpdateZip(
+                    self.latest_version,
+                    mod_info=self._mod_info,
+                    progress_cb=_progress_cb,
+                    cancel_event=self._download_cancel
+                )
+                self._download_result.append(res)
+
+            self._download_thread = threading.Thread(target=_worker)
+            self._download_thread.daemon = True
+            self._download_thread.start()
 
 
         def _checkUpdate(self):
             """
-            Does the purely logical update checking
-            This will set the appropriate states
+            Does the purely logical update checking and download monitoring.
             """
 
             if self._state == self.STATE_CHECKING:
@@ -299,8 +391,30 @@ init -1 python:
 
                     # special state processing
                     if self._state == self.STATE_BEHIND:
-                        # this state needs to enable the update button
-                        self._button_update.enable()
+                        self.latest_version = self._check_info.get("version", "")
+                        self._mod_info = self._check_info.get("mod_info", None)
+
+                        already, fname, fpath = store.mas_updater.isVersionAlreadyDownloaded(
+                            self.latest_version,
+                            self._mod_info
+                        )
+                        self.downloaded_filename = fname
+                        self.downloaded_filepath = fpath
+
+                        if already:
+                            self._text_already_downloaded = self._make_text(
+                                _("Update v{0} is already downloaded\nin updates_pendientes/.").format(
+                                    self.latest_version
+                                )
+                            )
+                            self._state = self.STATE_ALREADY_DOWNLOADED
+                        else:
+                            self._text_update = self._make_text(
+                                _("New update available: v{0}\nDownload .zip to updates_pendientes/?").format(
+                                    self.latest_version
+                                )
+                            )
+                            self._button_update.enable()
 
                 elif time.time() - self._prev_time > self.TIMEOUT:
                     # timeout!
@@ -308,57 +422,58 @@ init -1 python:
 
             elif self._state == self.STATE_PRECHECK:
                 # pre check, launch the checking thread
-                # threading stuff for the web connection
-#                MASUpdaterDisplayable._sendRequest(self.update_link, self._thread_result)
                 self._thread_result = list()
+                self._check_info = dict()
                 self._check_thread = threading.Thread(
                     target=MASUpdaterDisplayable._sendRequest,
-                    args=(self.update_link, self._thread_result)
+                    args=(self.update_link, self._thread_result, self._check_info)
                 )
                 self._check_thread.daemon = True
                 self._check_thread.start()
                 self._state = self.STATE_CHECKING
 
+            elif self._state == self.STATE_DOWNLOADING:
+                if len(self._download_result) > 0:
+                    status, fname, fpath, err_msg = self._download_result.pop()
+                    self.downloaded_filename = fname or self.downloaded_filename
+                    self.downloaded_filepath = fpath or self.downloaded_filepath
+
+                    if status == "downloaded":
+                        renpy.end_interaction(self.RET_VAL_UPDATE)
+                    elif status == "already_exists":
+                        renpy.end_interaction(self.RET_VAL_ALREADY_DOWNLOADED)
+                    elif status == "cancelled":
+                        renpy.end_interaction(self.cancel_value())
+                    else:
+                        self._download_error = err_msg or _("Download failed.")
+                        self._text_download_error = self._make_text(
+                            _("Failed to download v{0}.").format(self.latest_version)
+                        )
+                        self._state = self.STATE_DOWNLOAD_ERROR
+
 
         @staticmethod
         def _handleRedirect(new_url):
             """
-            Attempts to connect to the redircted url
+            Attempts to connect to the redirected url
             IN:
                 new_url - the redirect we want to connect to
-            Returns read_json if we got a connection, Nnone otherwise
+            Returns read_json if we got a connection, None otherwise
             """
-            import httplib
-
-            _http, double_slash, url = new_url.partition("//")
-            url, single_slash, req_uri = url.partition("/")
-            read_json = None
-            h_conn = httplib.HTTPConnection(
-                url
-            )
+            import urllib.request
 
             try:
-                # make connection
-                h_conn.connect()
+                req = urllib.request.Request(
+                    new_url,
+                    headers={"User-Agent": "MonikaAfterStory-Py3-Updater"}
+                )
+                with urllib.request.urlopen(req, timeout=MASUpdaterDisplayable.TIMEOUT) as resp:
+                    if getattr(resp, "status", 200) != 200:
+                        return None
+                    return resp.read().decode("utf-8", errors="replace")
 
-                # get file we need
-                h_conn.request("GET", single_slash + req_uri)
-                server_response = h_conn.getresponse()
-
-                if server_response.status != 200:
-                    # we dont follow anymore redirects
-                    return None
-
-                read_json = server_response.read()
-
-            except httplib.HTTPException:
-                # we assume a timeout / connection error
+            except Exception:
                 return None
-
-            finally:
-                h_conn.close()
-
-            return read_json
 
         def cancel_value(self):
             """
@@ -371,71 +486,43 @@ init -1 python:
                 return self.RET_VAL_RETRY_CANCEL
             return self.RET_VAL_CANCEL
 
-        # some function here
         @staticmethod
-        def _sendRequest(update_link, thread_result):
+        def _sendRequest(update_link, thread_result, info_out=None):
             """
-            Sends out the http request and returns a response and stuff
+            Sends out the http request and checks latest version info.
             NOTE: designed to be called as a background thread
             ASSUMES:
-                _thread_result
+                thread_result
                     appends appropriate state for use
+                info_out (optional dict)
+                    populated with "version" and "mod_info" when available
             """
-            import httplib
+            import urllib.request
+            import urllib.error
             import json
 
-            # separate the update link parts
-            # (its okay to access this, main thread does not)
-            _http, double_slash, url = update_link.partition("//")
-            url, single_slash, json_file = url.partition("/")
             read_json = None
-            h_conn = httplib.HTTPConnection(
-                url
-            )
 
             try:
-                # make connection and attempt to connect
-                h_conn.connect()
-
-                # get the file we need
-                h_conn.request("GET", "/" + json_file)
-                server_response = h_conn.getresponse()
-
-                # check status
-                if server_response.status == 301:
-                    # redirect, pull the location header and continue
-                    new_url = server_response.getheader("location", None)
-
-                    if new_url is None:
-                        # we have to have the redirect location to continue
+                req = urllib.request.Request(
+                    update_link,
+                    headers={"User-Agent": "MonikaAfterStory-Py3-Updater"}
+                )
+                with urllib.request.urlopen(req, timeout=MASUpdaterDisplayable.TIMEOUT) as resp:
+                    status = getattr(resp, "status", 200)
+                    if status != 200:
                         thread_result.append(MASUpdaterDisplayable.STATE_NO_OK)
                         return
+                    read_json = resp.read().decode("utf-8", errors="replace")
 
-                    # otherwise, switch connection to the new url
-                    h_conn.close()
-                    read_json = MASUpdaterDisplayable._handleRedirect(new_url)
-
-                    if read_json is None:
-                        # redirect failed too
-                        thread_result.append(MASUpdaterDisplayable.STATE_NO_OK)
-                        return
-
-                elif server_response.status != 200:
-                    # didnt get an OK response
-                    thread_result.append(MASUpdaterDisplayable.STATE_NO_OK)
-                    return
-
-                else:
-                    # good status, lets get the value
-                    read_json = server_response.read()
-
-            except httplib.HTTPException:
-                # we assume a timeout / connection error
-                thread_result.append(MASUpdaterDisplayable.STATE_TIMEOUT)
+            except urllib.error.HTTPError:
+                thread_result.append(MASUpdaterDisplayable.STATE_NO_OK)
                 return
 
-            finally:
-                h_conn.close()
+            except Exception:
+                # timeout / connection error
+                thread_result.append(MASUpdaterDisplayable.STATE_TIMEOUT)
+                return
 
             # now to parse the json
             try:
@@ -450,7 +537,7 @@ init -1 python:
             try:
                 _mod = read_json.get("Mod", None)
 
-            except:
+            except Exception:
                 # this wasnt a dict?!
                 thread_result.append(MASUpdaterDisplayable.STATE_BAD_JSON)
                 return
@@ -467,9 +554,13 @@ init -1 python:
                 thread_result.append(MASUpdaterDisplayable.STATE_BAD_JSON)
                 return
 
+            if info_out is not None:
+                info_out["version"] = latest_version
+                info_out["mod_info"] = _mod
+
             # old version check
             if persistent._mas_unstable_mode:
-                # rpartion the ., the last item should be build number
+                # rpartition the ., the last item should be build number
                 lv_build_number = store.mas_utils.tryparseint(
                     latest_version.rpartition(".")[2],
                     default=None
@@ -485,7 +576,7 @@ init -1 python:
                 lv_is_old = lv_build_number <= build_number
 
             else:
-                # just replcae dots with underscores, prefix v
+                # just replace dots with underscores, prefix v
                 parsed_version = "v" + latest_version.replace(".", "_")
                 lv_is_old = parsed_version in store.updates.version_updates
 
@@ -516,6 +607,8 @@ init -1 python:
             back = renpy.render(self.background, width, height, st, at)
             confirm = renpy.render(self.confirm, width, height, st, at)
 
+            redraw_delay = 1.0
+
             if (
                     self._state == self.STATE_CHECKING
                     or self._state == self.STATE_PRECHECK
@@ -531,9 +624,20 @@ init -1 python:
                 display_buttons = self._checking_buttons
 
             elif self._state == self.STATE_UPDATED:
-                # no update avaiable
+                # no update available
                 display_text = renpy.render(
                     self._text_noupdate,
+                    width,
+                    height,
+                    st,
+                    at
+                )
+                display_buttons = self._updated_buttons
+
+            elif self._state == self.STATE_ALREADY_DOWNLOADED:
+                # update already downloaded in updates_pendientes/
+                display_text = renpy.render(
+                    self._text_already_downloaded,
                     width,
                     height,
                     st,
@@ -552,13 +656,35 @@ init -1 python:
                 )
                 display_buttons = self._behind_buttons
 
+            elif self._state == self.STATE_DOWNLOADING:
+                # downloading update .zip
+                dl_bytes, total_bytes = self._download_progress
+                dl_mb = dl_bytes / (1024.0 * 1024.0)
+                if total_bytes > 0:
+                    tot_mb = total_bytes / (1024.0 * 1024.0)
+                    pct = int(min(100, (dl_bytes * 100) // total_bytes))
+                    prog_msg = _("Downloading v{0}...\n{1}% ({2:.1f} / {3:.1f} MB)").format(
+                        self.latest_version, pct, dl_mb, tot_mb
+                    )
+                else:
+                    prog_msg = _("Downloading v{0}...\n{1:.1f} MB").format(
+                        self.latest_version, dl_mb
+                    )
+                self._text_downloading = self._make_text(prog_msg)
+                display_text = renpy.render(
+                    self._text_downloading,
+                    width,
+                    height,
+                    st,
+                    at
+                )
+                display_buttons = self._downloading_buttons
+                redraw_delay = 0.25
+
             else:
-                # timed out
-                # connection error
-                # json error
+                # timed out / connection error / json error / download error
 
                 if self._state == self.STATE_TIMEOUT:
-                    # timeout
                     display_text = renpy.render(
                         self._text_timeout,
                         width,
@@ -568,7 +694,6 @@ init -1 python:
                     )
 
                 elif self._state == self.STATE_NO_OK:
-                    # connection error
                     display_text = renpy.render(
                         self._text_badresponse,
                         width,
@@ -577,8 +702,16 @@ init -1 python:
                         at
                     )
 
+                elif self._state == self.STATE_DOWNLOAD_ERROR:
+                    display_text = renpy.render(
+                        self._text_download_error,
+                        width,
+                        height,
+                        st,
+                        at
+                    )
+
                 else:
-                    # json error
                     display_text = renpy.render(
                         self._text_badjson,
                         width,
@@ -614,8 +747,8 @@ init -1 python:
             for vis_b, xy in rendered_buttons:
                 r.blit(vis_b, xy)
 
-            # force a redraww so we keep checking udpater
-            renpy.redraw(self, 1.0)
+            # force a redraw so we keep checking updater
+            renpy.redraw(self, redraw_delay)
 
             return r
 
@@ -641,29 +774,44 @@ init -1 python:
                     if self._button_ok.event(ev, x, y, st):
                         return self.RET_VAL_OK
 
+                elif self._state == self.STATE_ALREADY_DOWNLOADED:
+                    # update already exists in updates_pendientes/
+
+                    if self._button_ok.event(ev, x, y, st):
+                        return self.RET_VAL_ALREADY_DOWNLOADED
+
                 elif self._state == self.STATE_BEHIND:
                     # found an update
 
                     if self._button_update.event(ev, x, y, st):
-                        return self.RET_VAL_UPDATE
+                        self._startDownload()
+                        renpy.redraw(self, 0)
+                        raise renpy.IgnoreEvent()
 
                     if self._button_cancel.event(ev, x, y, st):
                         return self.cancel_value()
 
+                elif self._state == self.STATE_DOWNLOADING:
+                    # currently downloading .zip
+
+                    if self._button_cancel_center.event(ev, x, y, st):
+                        self._download_cancel.set()
+                        return self.cancel_value()
+
                 else:
-                    # timeout state
-                    # connection error state
-                    # bad json state
+                    # timeout / connection / bad json / download error state
 
                     if self._button_cancel.event(ev, x, y, st):
                         return self.RET_VAL_RETRY_CANCEL
 
                     if self._button_retry.event(ev, x, y, st):
-                        # retry clicked! go back to checking
-                        self._button_update.disable()
-                        self._prev_time = time.time()
                         self._retry_clicked = True
-                        self._state = self.STATE_PRECHECK
+                        if self._state == self.STATE_DOWNLOAD_ERROR and self.latest_version:
+                            self._startDownload()
+                        else:
+                            self._button_update.disable()
+                            self._prev_time = time.time()
+                            self._state = self.STATE_PRECHECK
 
                 renpy.redraw(self, 0)
 
@@ -672,22 +820,268 @@ init -1 python:
 
 init python in mas_updater:
 
+    PENDING_DIR_NAME = "updates_pendientes"
+    GITHUB_REPO = "Monika-After-Story/MonikaModDev"
+    USER_AGENT = "MonikaAfterStory-Py3-Updater"
+
+
+    def getPendingUpdatesDir():
+        """
+        Returns the absolute path to <basedir>/updates_pendientes.
+        """
+        import os
+        return os.path.join(renpy.config.basedir, PENDING_DIR_NAME)
+
+
+    def getExpectedZipFilename(version_str, mod_info=None):
+        """
+        Determines the target .zip filename for a given version.
+        """
+        import os
+
+        if isinstance(mod_info, dict):
+            zip_url = mod_info.get("zip_url")
+            if isinstance(zip_url, str) and zip_url.strip():
+                base = os.path.basename(zip_url.split("?")[0].rstrip("/"))
+                if base.endswith(".zip"):
+                    return base
+
+            zsync_url = mod_info.get("zsync_url")
+            if isinstance(zsync_url, str) and zsync_url.endswith(".zsync"):
+                base = os.path.basename(zsync_url[:-6] + ".zip")
+                if base.endswith(".zip"):
+                    return base
+
+        return "Monika_After_Story-{0}-Mod.zip".format(version_str)
+
+
+    def _isValidZipFile(filepath):
+        """
+        Returns True if filepath exists, is non-empty, and is a valid zip archive.
+        """
+        import os
+        import zipfile
+
+        try:
+            if not os.path.isfile(filepath) or os.path.getsize(filepath) <= 0:
+                return False
+            return zipfile.is_zipfile(filepath)
+        except Exception:
+            return False
+
+
+    def isVersionAlreadyDownloaded(version_str, mod_info=None):
+        """
+        Checks whether the update .zip for version_str is already present
+        in updates_pendientes/.
+
+        RETURNS:
+            tuple (already_exists, filename, full_path)
+        """
+        import os
+
+        pending_dir = getPendingUpdatesDir()
+        expected_name = getExpectedZipFilename(version_str, mod_info)
+        expected_path = os.path.join(pending_dir, expected_name)
+
+        if _isValidZipFile(expected_path):
+            return True, expected_name, expected_path
+
+        # Also check any other valid .zip in updates_pendientes/ matching this version
+        if version_str and os.path.isdir(pending_dir):
+            try:
+                for entry in sorted(os.listdir(pending_dir)):
+                    if entry.endswith(".zip") and version_str in entry:
+                        cand_path = os.path.join(pending_dir, entry)
+                        if _isValidZipFile(cand_path):
+                            return True, entry, cand_path
+            except Exception:
+                pass
+
+        return False, expected_name, expected_path
+
+
+    def resolveZipDownloadCandidates(version_str, mod_info=None):
+        """
+        Builds an ordered list of (url, filename) candidates to download the
+        release .zip for version_str without extracting anything.
+        """
+        import os
+        import json
+        import urllib.request
+
+        candidates = []
+        seen_urls = set()
+        expected_name = getExpectedZipFilename(version_str, mod_info)
+
+        def _add(url, fname):
+            if url and url not in seen_urls:
+                seen_urls.add(url)
+                candidates.append((url, fname))
+
+        # 1. Explicit zip_url in updates.json if provided
+        if isinstance(mod_info, dict):
+            zip_url = mod_info.get("zip_url")
+            if isinstance(zip_url, str) and zip_url.startswith(("http://", "https://")):
+                _add(zip_url, expected_name)
+
+        # 2. Direct GitHub Releases asset URL for this version
+        if version_str:
+            _add(
+                "https://github.com/{0}/releases/download/v{1}/{2}".format(
+                    GITHUB_REPO, version_str, expected_name
+                ),
+                expected_name
+            )
+
+        # 3. GitHub Releases API lookup (handles alternate zip asset names)
+        if version_str:
+            api_url = "https://api.github.com/repos/{0}/releases/tags/v{1}".format(
+                GITHUB_REPO, version_str
+            )
+            try:
+                req = urllib.request.Request(
+                    api_url,
+                    headers={
+                        "User-Agent": USER_AGENT,
+                        "Accept": "application/vnd.github+json"
+                    }
+                )
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    if getattr(resp, "status", 200) == 200:
+                        rel_data = json.loads(resp.read().decode("utf-8", errors="replace"))
+                        assets = rel_data.get("assets", [])
+                        mod_zips = []
+                        other_zips = []
+                        for asset in assets:
+                            a_name = asset.get("name", "")
+                            a_url = asset.get("browser_download_url", "")
+                            if a_name.endswith(".zip") and a_url:
+                                if "Mod.zip" in a_name:
+                                    mod_zips.append((a_url, a_name))
+                                else:
+                                    other_zips.append((a_url, a_name))
+                        for a_url, a_name in mod_zips + other_zips:
+                            _add(a_url, a_name)
+                        zipball = rel_data.get("zipball_url")
+                        if zipball:
+                            _add(zipball, "Monika_After_Story-{0}-source.zip".format(version_str))
+            except Exception:
+                pass
+
+        # 4. Final fallback: GitHub source tag zip
+        if version_str:
+            _add(
+                "https://github.com/{0}/archive/refs/tags/v{1}.zip".format(
+                    GITHUB_REPO, version_str
+                ),
+                "Monika_After_Story-{0}-source.zip".format(version_str)
+            )
+
+        return candidates
+
+
+    def downloadUpdateZip(version_str, mod_info=None, progress_cb=None, cancel_event=None):
+        """
+        Downloads ONLY the compressed .zip for version_str into
+        <basedir>/updates_pendientes/ without extracting or modifying any game
+        files.
+
+        RETURNS:
+            tuple (status, filename, full_path, error_message)
+            status is one of: "already_exists", "downloaded", "cancelled", "error"
+        """
+        import os
+        import urllib.request
+
+        pending_dir = getPendingUpdatesDir()
+        os.makedirs(pending_dir, exist_ok=True)
+
+        already, existing_name, existing_path = isVersionAlreadyDownloaded(version_str, mod_info)
+        if already:
+            return "already_exists", existing_name, existing_path, None
+
+        candidates = resolveZipDownloadCandidates(version_str, mod_info)
+        last_err = "No valid download URL found."
+        chunk_size = 65536
+
+        for url, fname in candidates:
+            dest_path = os.path.join(pending_dir, fname)
+            tmp_path = dest_path + ".part"
+
+            if _isValidZipFile(dest_path):
+                return "already_exists", fname, dest_path, None
+
+            try:
+                req = urllib.request.Request(
+                    url,
+                    headers={"User-Agent": USER_AGENT}
+                )
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    status_code = getattr(resp, "status", 200)
+                    if status_code != 200:
+                        last_err = "HTTP {0}".format(status_code)
+                        continue
+
+                    total_hdr = resp.headers.get("Content-Length")
+                    total_bytes = int(total_hdr) if (total_hdr and total_hdr.isdigit()) else 0
+                    downloaded = 0
+
+                    with open(tmp_path, "wb") as out_f:
+                        while True:
+                            if cancel_event is not None and cancel_event.is_set():
+                                break
+                            chunk = resp.read(chunk_size)
+                            if not chunk:
+                                break
+                            out_f.write(chunk)
+                            downloaded += len(chunk)
+                            if progress_cb is not None:
+                                progress_cb(downloaded, total_bytes)
+
+                if cancel_event is not None and cancel_event.is_set():
+                    try:
+                        if os.path.isfile(tmp_path):
+                            os.remove(tmp_path)
+                    except Exception:
+                        pass
+                    return "cancelled", fname, dest_path, None
+
+                if not _isValidZipFile(tmp_path):
+                    last_err = "Downloaded file is not a valid ZIP archive."
+                    try:
+                        if os.path.isfile(tmp_path):
+                            os.remove(tmp_path)
+                    except Exception:
+                        pass
+                    continue
+
+                os.replace(tmp_path, dest_path)
+                return "downloaded", fname, dest_path, None
+
+            except Exception as e:
+                last_err = str(e)
+                try:
+                    if os.path.isfile(tmp_path):
+                        os.remove(tmp_path)
+                except Exception:
+                    pass
+
+        return "error", existing_name, existing_path, last_err
+
 
     def checkUpdate():
         """
         RETURNS:
-            update_link if theres update available
-            None if no update avaiable, or no need to update rn
+            update_link if we should check for updates
+            None if cooldown has not elapsed yet
         """
         import time
-        import os
-        import shutil
 
         curr_time = time.time()
 
         if renpy.game.persistent._mas_unstable_mode:
             update_link = unstable
-
         else:
             update_link = regular
 
@@ -696,34 +1090,18 @@ init python in mas_updater:
         if last_updated > curr_time:
             last_updated = 0
 
-        # always move update folder if possible
-        game_update = os.path.normcase(renpy.config.basedir + "/game/update")
-        ddlc_update = os.path.normcase(renpy.config.basedir + "/update")
-        base_update = os.path.normcase(renpy.config.basedir)
-        if os.access(game_update, os.F_OK):
-            try:
-                if os.access(ddlc_update, os.F_OK):
-                    shutil.rmtree(ddlc_update)
-
-                shutil.move(game_update, base_update)
-                can_update = renpy.store.updater.can_update()
-
-            except:
-                can_update = False
-
-        else:
-            can_update = renpy.store.updater.can_update()
-
-        # notify user
+        # Py3 safe updater downloads .zip to updates_pendientes/ and does not
+        # depend on Ren'Py's built-in zsync/update folder installer.
+        can_update = True
         renpy.game.persistent._mas_can_update = can_update
 
         if force:
             check_wait = 0
         else:
-            # wait 24 hours before updating
+            # wait 24 hours before checking automatically
             check_wait = 3600 * 24
 
-        if curr_time-last_updated > check_wait and can_update:
+        if curr_time - last_updated > check_wait and can_update:
             return update_link
 
         return None
@@ -736,7 +1114,6 @@ init 10 python:
         THIS IS A PRIVATE FUNCTION
         Background update check
         """
-        import time
         import store.mas_updater as mas_updater
 
         update_link = mas_updater.checkUpdate()
@@ -744,7 +1121,7 @@ init 10 python:
         if not update_link:
             return
 
-        # now we creathe thre thread list for renderering
+        # now we create the thread list for rendering
         thread_result = list()
         MASUpdaterDisplayable._sendRequest(update_link, thread_result)
 
@@ -771,7 +1148,6 @@ init 10 python:
         """
         import threading
 
-#        _mas_backgroundUpdateCheck()
         the_thread = threading.Thread(
             target=_mas_backgroundUpdateCheck
         )
@@ -793,10 +1169,10 @@ init -894 python:
 
         return [
             os.path.join(root, file)
-            for root, dirs, files in os.walk(os.path.join(config.gamedir,'mod_assets'))
+            for root, dirs, files in os.walk(os.path.join(config.gamedir, 'mod_assets'))
                 for file in files
                     if file.endswith(".new")
-            ]
+        ]
 
     def mas_cleanBadUpdateFiles():
         """
@@ -813,7 +1189,6 @@ init -894 python:
         mas_cleanBadUpdateFiles()
         # reset the flag
         renpy.game.persistent._mas_just_updated = False
-
 
 
 label mas_updater_steam_issue:
@@ -837,7 +1212,6 @@ label mas_updater_rpy_issue:
     m 1eua "I can delete those for you and run the updater if you want though!"
 
     m 1eua "Would you like me to delete them?{nw}"
-    #NOTE: no history_list.pop() here because for some reason this doesn't end up in history
     menu:
         m "Would you like me to delete them?{fast}"
 
@@ -866,105 +1240,78 @@ label mas_updater_rpy_issue:
 
     return
 
+label mas_updater_py3_downloaded(upd_version="", upd_filename=""):
+    show monika at t11
+    m 1eub "Good news, [player]!{w=0.2} There's a new update available: {b}v[upd_version]{/b}."
+    m 3eua "I downloaded the package ({i}[upd_filename]{/i}) into the {i}updates_pendientes{/i} folder for you."
+    m 1eka "Since we're running on Python 3, I didn't extract or install it over our game files so nothing gets overwritten."
+    m 1hua "It's saved there and ready whenever you want to adapt and compile it for Python 3, [player]~"
+    return
+
+label mas_updater_py3_already_downloaded(upd_version="", upd_filename=""):
+    show monika at t11
+    m 1eua "Hey [player], it looks like {b}v[upd_version]{/b} is already waiting for you!"
+    m 3eub "I found {i}[upd_filename]{/i} already saved inside the {i}updates_pendientes{/i} folder, so I didn't download it again."
+    m 1hua "Nothing was extracted or overwritten—it's all ready whenever you want to adapt and compile it for Python 3~"
+    return
+
 label forced_update_now:
     $ mas_updater.force = True
 
-    # steam check
-    if store.mas_globals.is_steam and not persistent._mas_unstable_mode:
+    # Note: In the Python 3 / Ren'Py 8 build, the updater only downloads the
+    # compressed .zip into updates_pendientes/ without extracting or modifying
+    # game files, so .rpy files in game/ are kept intact.
+    jump update_now
 
-        $ mas_RaiseShield_core()
-
-        call mas_updater_steam_issue
-
-        if store.mas_globals.dlg_workflow:
-            # current in dialogue workflow, we should only enable the escape
-            # and music stuff
-            $ enable_esc()
-            $ mas_MUINDropShield()
-
-        else:
-            # otherwise, reenable core interactions
-            $ mas_DropShield_core()
-        return
-
-    #Rpy file check
-    elif mas_hasRPYFiles():
-        $ mas_RaiseShield_core()
-
-        call mas_updater_rpy_issue
-
-        if store.mas_globals.dlg_workflow:
-            # current in dialogue workflow, we should only enable the escape
-            # and music stuff
-            $ enable_esc()
-            $ mas_MUINDropShield()
-
-        else:
-            # otherwise, reenable core interactions
-            $ mas_DropShield_core()
-        return
-
-#This file goes through the actions for updating Monika After story
+# This label handles checking for updates and safely downloading the .zip
+# into <basedir>/updates_pendientes/ without restarting or overwriting files.
 label update_now:
-    $ import time #this instance of time can stay
-
-    # steam check
-    if store.mas_globals.is_steam and not persistent._mas_unstable_mode:
-        return
-
     # screen check
+    if renpy.showing("masupdateroverlay", layer="front"):
+        hide masupdateroverlay onlayer front
     if renpy.showing("masupdateroverlay", layer="overlay"):
         hide masupdateroverlay
 
     $ update_link = store.mas_updater.checkUpdate()
 
-    if not persistent._mas_can_update:
-        # updates are currently disabled
-        python:
-            no_update_dialog = (
-                "Error: Failed to move 'update/' folder. Please manually " +
-                "move the update folder from 'game/' to the base 'ddlc/' " +
-                "directory and try again."
-            )
-        call screen dialog(message=no_update_dialog, ok_action=Return())
-        return MASUpdaterDisplayable.RET_VAL_MOVE_FOLDER
+    if update_link:
 
-    elif update_link:
-
-        # call the updater displayable
-        python:
-            ui.add(MASUpdaterDisplayable(
+        python hide:
+            import time
+            global updater_selection, updater_version, updater_filename
+            _disp = MASUpdaterDisplayable(
                 update_link,
                 start_state=mas_updater._forced_updater_start_state
-            ))
+            )
+            ui.add(_disp)
             updater_selection = ui.interact()
+            updater_version = _disp.latest_version
+            updater_filename = _disp.downloaded_filename
+            persistent._update_last_checked[update_link] = time.time()
 
-#        "hold up"
+        $ mas_updater.force = False
 
-        if updater_selection > 0:
-            # user wishes to update
-            $ persistent.closed_self = True # we take updates as self closed
-            $ persistent._mas_just_updated = True #set the just updated flag
+        if updater_selection == MASUpdaterDisplayable.RET_VAL_UPDATE:
+            $ mas_RaiseShield_core()
+            call mas_updater_py3_downloaded(upd_version=updater_version, upd_filename=updater_filename)
+            if store.mas_globals.dlg_workflow:
+                $ enable_esc()
+                $ mas_MUINDropShield()
+            else:
+                $ mas_DropShield_core()
+            return updater_selection
 
-            #Stop background sound and music
-            stop background
-            stop music
-
-            # call quit so we can save important stuff
-            call quit
-            $ renpy.save_persistent()
-            window hide # just to be sure
-            $ updater.update(update_link, restart=True)
-
-            #Clear any potential lingering things in tray
-            $ mas_clearNotifs()
-
-            # we have to quit because calling QUIT breaks things
-            jump _quit
-
-        else:
-            # just update the last checked, regardless of issue
-            $ persistent._update_last_checked[update_link] = time.time()
+        elif updater_selection == MASUpdaterDisplayable.RET_VAL_ALREADY_DOWNLOADED:
+            $ mas_RaiseShield_core()
+            call mas_updater_py3_already_downloaded(upd_version=updater_version, upd_filename=updater_filename)
+            if store.mas_globals.dlg_workflow:
+                $ enable_esc()
+                $ mas_MUINDropShield()
+            else:
+                $ mas_DropShield_core()
+            return updater_selection
 
         return updater_selection
+
+    $ mas_updater.force = False
     return

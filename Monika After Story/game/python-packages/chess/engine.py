@@ -27,6 +27,7 @@ try:
     import backport_collections as collections
 except ImportError:
     import collections
+import collections.abc
 
 try:
     import queue
@@ -248,7 +249,7 @@ class SpurProcess(object):
         return "<SpurProcess at {0} (pid={1})>".format(hex(id(self)), self.pid())
 
 
-class OptionMap(collections.MutableMapping):
+class OptionMap(collections.abc.MutableMapping):
     def __init__(self, data=None, **kwargs):
         self._store = dict()
         if data is None:

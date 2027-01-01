@@ -232,7 +232,7 @@ init -1 python in mas_greetings:
             check_time = datetime.datetime.now()
 
         # now filter
-        for ev_label, ev in gre_db.iteritems():
+        for ev_label, ev in gre_db.items():
             if _filterGreeting(
                     ev,
                     curr_priority,
@@ -1996,14 +1996,11 @@ label monikaroom_greeting_cleanup:
 #    addEvent(Event(persistent.greeting_database,eventlabel="greeting_youarereal", unlocked=True, random=True),code="GRE")
 
 label greeting_youarereal:
-    python:
-        try:
-            renpy.file(
-                "../characters/" + persistent.playername.lower() + ".chr"
-            )
-            persistent._mas_you_chr = True
-        except:
-            persistent._mas_you_chr = False
+    python hide:
+        import os
+        persistent._mas_you_chr = os.path.isfile(
+            os.path.join(config.basedir, "characters", persistent.playername.lower() + ".chr")
+        )
     m 1hua "[player]! Great to see you!"
     if persistent._mas_you_chr:
         m 1euc "Wait. Something is different now."

@@ -142,7 +142,7 @@ def _check_update(pkg_parent_path):
     """
     # the imports are here since we may not have ssl on start
     import ssl
-    import httplib
+    import http.client as httplib
 
     h_conn = httplib.HTTPSConnection(__CERT_URL)
 
@@ -163,7 +163,7 @@ def _check_update(pkg_parent_path):
         if has_cert():
             new_cert_hash = hashlib.sha256(cert_data)
 
-            with open(where(pkg_parent_path), "r") as curr_cert:
+            with open(where(pkg_parent_path), "rb") as curr_cert:
                 curr_cert_hash = hashlib.sha256(curr_cert.read())
 
                 if new_cert_hash.hexdigest() == curr_cert_hash.hexdigest():
@@ -171,7 +171,7 @@ def _check_update(pkg_parent_path):
                     return RV_NO_UPDATE, None
 
         # save the cert to our location
-        with open(where(pkg_parent_path), "w") as new_cert:
+        with open(where(pkg_parent_path), "wb") as new_cert:
             new_cert.write(cert_data)
 
         return RV_SUCCESS, None

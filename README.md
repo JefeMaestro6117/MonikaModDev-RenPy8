@@ -1,3 +1,7 @@
+> [!NOTE]
+> **Nota sobre este fork (Python 3 / Ren'Py 8.6.2):**
+> Este fork se hizo con ayuda de IA porque la versión oficial (Python 2 / Ren'Py 6) falla mucho en mi sistema con CachyOS. No intenta ser una distribución oficial ni de uso masivo, pero cualquiera es libre de usarlo como referencia o hacer otro fork más serio.
+
 ![Monika After Story](https://github.com/Monika-After-Story/MonikaModDev/blob/master/Monika%20After%20Story/game/mod_assets/menu_new.png?raw=True)
 
 # Monika After Story (MAS)

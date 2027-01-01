@@ -159,6 +159,9 @@ init -19 python:
                 return self.name == other.name
             return NotImplemented
 
+        def __hash__(self):
+            return hash(self.name)
+
         def __ne__(self, other):
             result = self.__eq__(other)
             if result is NotImplemented:
@@ -481,6 +484,9 @@ init -19 python:
                 )
 
             return NotImplemented
+
+        def __hash__(self):
+            return object.__hash__(self)
 
         def __ne__(self, other):
             result = self.__eq__(other)

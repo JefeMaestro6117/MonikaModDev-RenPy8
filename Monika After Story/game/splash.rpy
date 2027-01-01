@@ -4,7 +4,7 @@
 ## If not, display an error message and quit.
 init -100 python:
     #Check for each archive needed
-    for archive in ['audio','images','scripts','fonts']:
+    for archive in ['audio','images','fonts']:
         if not archive in config.archives:
             #If one is missing, throw an error and chlose
             renpy.error("DDLC archive files not found in /game folder. Check installation and try again.")
@@ -210,11 +210,13 @@ label splashscreen:
 
 #    $ basedir = config.basedir.replace('\\', '/')
 #   NOTE: this keeps screwing with my syntax coloring
-    python:
+    python hide:
+        import os
+        global basedir
         basedir = config.basedir.replace("\\", "/")
 
         # dump verseion to a firstrun-style file
-        with open(basedir + "/game/masrun", "w") as versfile:
+        with open(os.path.join(config.gamedir, "masrun"), "w", encoding="utf-8") as versfile:
             versfile.write(config.name + "|" + config.version + "\n")
 
 

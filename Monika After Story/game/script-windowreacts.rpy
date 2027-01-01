@@ -292,7 +292,7 @@ label mas_wrs_twitter:
             "Anything interesting to share, [player]?": False,
             "280 characters? I only need [temp_len]...\n[temp_line]": True
         }
-        quip = renpy.random.choice(ily_quips_map.keys())
+        quip = renpy.random.choice(list(ily_quips_map.keys()))
 
         wrs_success = mas_display_notif(
             m_name,

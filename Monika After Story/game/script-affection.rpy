@@ -332,7 +332,7 @@ init -900 python in mas_affection:
 
         __is_dirty = False
 
-        if not isinstance(value, (basestring, bytes)):
+        if not isinstance(value, (str, bytes)):
             log.info(
                 "NEW DATA HAS INVALID TYPE ({}), SKIPPING".format(
                     type(value).__name__

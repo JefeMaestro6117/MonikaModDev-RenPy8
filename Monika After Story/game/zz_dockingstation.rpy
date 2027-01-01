@@ -71,8 +71,8 @@ init -45 python:
         """
         import hashlib  # sha256 signatures
         import base64   # "packing" shipments involve base64
-        from StringIO import StringIO as slowIO
-        from cStringIO import StringIO as fastIO
+        from io import BytesIO as slowIO
+        from io import BytesIO as fastIO
 
         import store.mas_utils as mas_utils # logging
 
@@ -1179,7 +1179,8 @@ init -11 python in mas_dockstat:
 
 init python in mas_dockstat:
     import store
-    import cPickle
+    import pickle as cPickle
+    import base64
     import math
 
     # previous vars dict
@@ -1211,7 +1212,7 @@ init 200 python in mas_dockstat:
     import store.mas_greetings as mas_greetings
     import store.mas_ics as mas_ics
     import store.evhand as evhand
-    from cStringIO import StringIO as fastIO
+    from io import BytesIO as fastIO
     import codecs
     import re
     import os
@@ -1283,7 +1284,7 @@ init 200 python in mas_dockstat:
         END_DELIM = "|||per|"
 
         try:
-            _outbuffer.write(codecs.encode(cPickle.dumps(store.persistent), "base64"))
+            _outbuffer.write(base64.b64encode(cPickle.dumps(store.persistent)).decode("ascii"))
             _outbuffer.write(END_DELIM)
             return True
 
@@ -1489,7 +1490,7 @@ init 200 python in mas_dockstat:
             ), "rb")
 
             # NOTE: moin_chr is going to be less than 200KB, this be fine
-            moni_buffer.write(moni_chr.read())
+            moni_buffer.stream.write(moni_chr.read())
 
         except Exception as e:
             cr_log.error("mbase copy failed | {0}".format(
@@ -1530,18 +1531,18 @@ init 200 python in mas_dockstat:
             # fill a new buffer with the number of lines and reset it for
             # blocksize iterating
             moni_buffer_iter = store.MASDockingStation._blockiter(
-                moni_buffer,
+                moni_buffer.stream,
                 blocksize
             )
             moni_tbuffer = fastIO()
             moni_tbuffer = codecs.getwriter("utf8")(moni_tbuffer)
             moni_tbuffer.write(str(lines) + NUM_DELIM)
             for _line in moni_buffer_iter:
-                moni_tbuffer.write(_line)
+                moni_tbuffer.stream.write(_line)
             moni_buffer.close()
 
             # now we can prepare to write
-            moni_fbuffer = codecs.open(moni_path, "wb", "utf-8")
+            moni_fbuffer = open(moni_path, "wb")
 
             # now open up the checklist and encoders
             checklist = dockstat.hashlib.sha256()
@@ -1551,15 +1552,15 @@ init 200 python in mas_dockstat:
 
             # now write this buffer out, keeping track of the last buffer
             # size
-            moni_tbuffer.seek(0)
-            _line = moni_tbuffer.read(blocksize)
+            moni_tbuffer.stream.seek(0)
+            _line = moni_tbuffer.stream.read(blocksize)
             total_buffer_size = 0
             while len(_line) == blocksize:
                 total_buffer_size += blocksize
                 data = encoder(_line)
                 checklist.update(data)
                 moni_fbuffer.write(data)
-                _line = moni_tbuffer.read(blocksize)
+                _line = moni_tbuffer.stream.read(blocksize)
             moni_tbuffer.close()
 
             # when we reach here, we either have no more lines or leftovers
@@ -1831,9 +1832,10 @@ init 200 python in mas_dockstat:
             #pers = re.match(r"^(.*?)\|\|\|per\|",str(data_line)).group()
             # TODO: change separator to a very large delimeter so we can handle persistents larger than 4MB
             splitted = data_line.split("|||per|")
-            if(len(splitted)>0):
-                return cPickle.loads(codecs.decode(splitted[0] + b'='*4, "base64"))
-            return cPickle.loads(codecs.decode(data_line + b'='*4, "base64"))
+            _raw_b64 = splitted[0] if len(splitted) > 0 else data_line
+            if isinstance(_raw_b64, str):
+                _raw_b64 = _raw_b64.encode("ascii")
+            return renpy.compat.pickle.loads(base64.b64decode(_raw_b64 + b'='*4))
 
         except Exception as e:
             log.error(
@@ -2452,7 +2454,7 @@ label mas_dockstat_generic_iowait:
         $ mas_farewells.resetDockstatFlowVars()
 
         #And now, we return what the generic label would have returned, that is if it's a string.
-        if isinstance(_return, basestring):
+        if isinstance(_return, str):
             return _return
         #This means we got a boolean and we can't return it because the event handler requires strings
         return

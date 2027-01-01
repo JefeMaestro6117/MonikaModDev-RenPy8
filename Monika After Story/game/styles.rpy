@@ -172,7 +172,7 @@ init python:
         # FIXME: could be done on startup for some speedup
         new_aliases = {}
 
-        for style_tuple, style_ptr in renpy.style.styles.iteritems():
+        for style_tuple, style_ptr in renpy.style.styles.items():
             style_name = style_tuple[0]
             if mas_isTextDarkStyle(style_name):
                 text_dark_suffix = "_text" + mas_ui.dark_suffix
@@ -181,7 +181,7 @@ init python:
                 if not style.exists(alias_name):
                     new_aliases[alias_name] = style_ptr
 
-        for alias_name, alias_style_ptr in new_aliases.iteritems():
+        for alias_name, alias_style_ptr in new_aliases.items():
             setattr(style, alias_name, alias_style_ptr)
 
         # Automagically switch every style which has a dark variant
@@ -437,7 +437,7 @@ init 25 python in mas_ui:
         OUT:
             dict of key-value pairs
         """
-        return {item[0]: item[1]["return_value"] for item in buttons_data.iteritems() if item[1]["return_value"] == item[1]["true_value"] or return_all}
+        return {item[0]: item[1]["return_value"] for item in buttons_data.items() if item[1]["return_value"] == item[1]["true_value"] or return_all}
 
     def check_scr_menu_choose_prompt(buttons_data, selected_prompt, default_prompt):
         """
@@ -451,7 +451,7 @@ init 25 python in mas_ui:
         OUT:
             string with prompt
         """
-        for data in buttons_data.itervalues():
+        for data in buttons_data.values():
             if data["return_value"] == data["true_value"]:
                 return selected_prompt
         return default_prompt
@@ -459,11 +459,11 @@ init 25 python in mas_ui:
     # Methods for twopane_scrollable_menu
     TWOPANE_MENU_MAX_FLT_ITEMS = 50
     TWOPANE_MENU_SEARCH_DBS = (
-        store.mas_all_ev_db_map["EVE"].values()
-        # + store.mas_all_ev_db_map["BYE"].values()
-        # + store.mas_all_ev_db_map["STY"].values()
-        + store.mas_all_ev_db_map["CMP"].values()
-        # + store.mas_all_ev_db_map["SNG"].values()
+        list(store.mas_all_ev_db_map["EVE"].values())
+        # + list(store.mas_all_ev_db_map["BYE"].values())
+        # + list(store.mas_all_ev_db_map["STY"].values())
+        + list(store.mas_all_ev_db_map["CMP"].values())
+        # + list(store.mas_all_ev_db_map["SNG"].values())
     )
     TWOPANE_MENU_DELEGATES_CALLBACK_MAP = {
         "mas_compliment_": store.mas_compliments.compliment_delegate_callback

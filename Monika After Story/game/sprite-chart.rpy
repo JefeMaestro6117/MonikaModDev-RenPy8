@@ -1042,7 +1042,7 @@ init -5 python in mas_sprites:
 
     # reverse map for eaiser lookup
     ARMS_LEAN = {}
-    for lean, values in LEAN_ARMS.iteritems():
+    for lean, values in LEAN_ARMS.items():
         for value in values:
             ARMS_LEAN[value] = lean
 
@@ -1185,7 +1185,7 @@ init -5 python in mas_sprites:
             if no ACS of the given type
         """
         return [
-            acs for acs in ACS_MAP.itervalues()
+            acs for acs in ACS_MAP.values()
             if acs.acs_type == acs_type
         ]
 
@@ -1380,12 +1380,12 @@ init -5 python in mas_sprites:
         if predicate:
             return [
                 spr_object
-                for spr_object in sprite_map.itervalues()
+                for spr_object in sprite_map.values()
                 if predicate(spr_object)
             ]
 
         else:
-            return sprite_map.values()
+            return list(sprite_map.values())
 
     def get_installed_acs(predicate=None):
         """
@@ -4366,7 +4366,7 @@ init -3 python:
             IN:
                 mapping - mapping to clean
             """
-            for map_key in mapping.keys():
+            for map_key in list(mapping.keys()):
                 if map_key not in self.__MPA_KEYS:
                     mapping.pop(map_key)
 
@@ -4569,7 +4569,7 @@ init -3 python:
                 arm_data - cleaned arm data
             """
             # first validate the arm data
-            for arm_key in arm_data.keys():
+            for arm_key in list(arm_data.keys()):
 
                 # then check
                 if arm_key in store.mas_sprites.NUM_ARMS:
@@ -4651,7 +4651,7 @@ init -3 python:
 
             # loop over valid arm data
             isbad = False
-            for arm_id, arm_sid in store.mas_sprites.NUM_ARMS.iteritems():
+            for arm_id, arm_sid in list(store.mas_sprites.NUM_ARMS.items()):
                 if arm_sid in json_obj:
                     arm_obj = json_obj.pop(arm_sid)
 
@@ -5195,7 +5195,7 @@ init -3 python:
 
             # verify other params
             isbad = False
-            for prop_name in json_obj.keys():
+            for prop_name in list(json_obj.keys()):
                 prop_val = json_obj.pop(prop_name)
                 if prop_name in cls.CONS_PARAM_NAMES:
                     if not cls._verify_mpm_item(
@@ -5274,13 +5274,13 @@ init -3 python:
             """
             try:
                 values = []
-                for value in self.__all_map.itervalues():
+                for value in self.__all_map.values():
                     if value is not None and value not in values:
                         values.append(value)
 
                 return values
             except:
-                return self.values()
+                return list(self.values())
 
         def values(self):
             """
@@ -5290,7 +5290,7 @@ init -3 python:
             """
             return [
                 value
-                for value in self.__all_map.itervalues()
+                for value in self.__all_map.values()
                 if value is not None
             ]
 
@@ -5441,6 +5441,9 @@ init -3 python:
                 return self.name == other.name
 
             return NotImplemented
+
+        def __hash__(self):
+            return hash(self.name)
 
         def __ne__(self, other):
             """
@@ -8529,7 +8532,7 @@ python early:
                 exps = (exps,)
 
             for exp in exps:
-                for aff_lvl, exp_list in self.exp_map.iteritems():
+                for aff_lvl, exp_list in self.exp_map.items():
                     if exp.check_aff(aff_lvl):
                         exp_list.append(exp)
 
@@ -8581,7 +8584,7 @@ python early:
             """
             need_redraw = self.current_exp is exp
 
-            for exp_list in self.exp_map.itervalues():
+            for exp_list in self.exp_map.values():
                 if exp in exp_list:
                     exp_list.remove(exp)
                     need_redraw = True
@@ -8616,7 +8619,7 @@ python early:
                     need_redraw = True
                     break
 
-            for exp_list in self.exp_map.itervalues():
+            for exp_list in list(self.exp_map.values()):
                 for exp_id in range(len(exp_list)-1, -1, -1):
                     if exp_list[exp_id].tag == tag:
                         exp_list.pop(exp_id)
@@ -9310,7 +9313,7 @@ python early:
             OUT:
                 list of displayables
             """
-            return self.transform_map.values()
+            return list(self.transform_map.values())
 
     class MASMoniWinkTransform(renpy.display.core.Displayable):
         """
@@ -9544,7 +9547,7 @@ python early:
             OUT:
                 list of displayables
             """
-            return self.transform_map.values()
+            return list(self.transform_map.values())
 
     class _MASMoniFollowTransformDissolve(renpy.display.transition.Dissolve):
         """
@@ -9590,11 +9593,22 @@ python early:
             width = min(top.width, bottom.width)
             height = min(top.height, bottom.height)
 
-            rv = renpy.display.render.Render(width, height, opaque=not self.alpha)
+            rv = renpy.display.render.Render(width, height)
 
             rv.operation = renpy.display.render.DISSOLVE
             rv.operation_alpha = self.alpha
             rv.operation_complete = complete
+
+            if renpy.display.render.models:
+                target = rv.get_size()
+                if top.get_size() != target:
+                    top = top.subsurface((0, 0, width, height))
+                if bottom.get_size() != target:
+                    bottom = bottom.subsurface((0, 0, width, height))
+
+                rv.mesh = True
+                rv.add_shader("renpy.dissolve")
+                rv.add_uniform("u_renpy_dissolve", complete)
 
             rv.blit(bottom, (0, 0), focus=False, main=False)
             rv.blit(top, (0, 0), focus=True, main=True)
@@ -9653,8 +9667,8 @@ python early:
                 # self.up_eyes_code: self.up_eyes_img,
                 # self.down_eyes_code: self.down_eyes_img
             }
-            for first_img_code in img_map.iterkeys():
-                for second_img_code in img_map.iterkeys():
+            for first_img_code in img_map.keys():
+                for second_img_code in img_map.keys():
                     if first_img_code != second_img_code:
                         self.transform_map[(first_img_code, second_img_code)] = _MASMoniFollowTransformDissolve(
                             time=MASMoniFollowTransform.DIS_DUR,
@@ -9741,7 +9755,7 @@ python early:
             OUT:
                 list of displayables
             """
-            return self.transform_map.values()
+            return list(self.transform_map.values())
 
 # # # END: Idle disp stuff
 

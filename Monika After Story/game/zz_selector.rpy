@@ -1082,7 +1082,7 @@ init -10 python in mas_selspr:
 
             # then readd everything that was previous
             # EXCEPT removers
-            for item in add_map.itervalues():
+            for item in add_map.values():
                 if not item.selectable.remover:
                     moni_chr.wear_acs(item.selectable.get_sprobj())
 
@@ -1096,7 +1096,7 @@ init -10 python in mas_selspr:
                 select_map = new_map
 
             # change to that map
-            for item in select_map.itervalues():
+            for item in list(select_map.values()):
                 if use_old or item.selected:
                     prev_hair = moni_chr.hair
                     new_hair = item.selectable.get_sprobj()
@@ -1130,7 +1130,7 @@ init -10 python in mas_selspr:
                 select_map = new_map
 
             # change to that map
-            for item in select_map.itervalues():
+            for item in list(select_map.values()):
                 if use_old or item.selected:
                     prev_cloth = moni_chr.clothes
                     new_cloth = item.selectable.get_sprobj()
@@ -1260,7 +1260,7 @@ init -10 python in mas_selspr:
         OUT:
             select_map - select map cleaned of non-selectd items
         """
-        for item_name in select_map.keys():
+        for item_name in list(select_map.keys()):
             if force or not select_map[item_name].selected:
                 item = select_map.pop(item_name)
                 item.selected = False # force deselection
@@ -1316,7 +1316,7 @@ init -10 python in mas_selspr:
             source - source data to read
             dest - data place to save
         """
-        for item_name, item in source.iteritems():
+        for item_name, item in source.items():
             dest[item_name] = item.toTuple()
 
 
@@ -1343,7 +1343,7 @@ init -10 python in mas_selspr:
             source - source data to load from
             dest - data to save the loaded data into
         """
-        for item_name, item_tuple in source.iteritems():
+        for item_name, item_tuple in source.items():
             if item_name in dest:
                 dest[item_name].fromTuple(item_tuple)
 
@@ -2728,7 +2728,7 @@ init -1 python:
 
             if not self.multi_select:
                 # must clean select map
-                for item in self.select_map.itervalues():
+                for item in self.select_map.values():
                     # setting to False will queue for removal of item
                     # NOTE: the caller must handle teh removal
                     item.selected = False
@@ -3813,7 +3813,7 @@ label mas_selector_sidebar_select_confirm:
             monika_chr.restore(prev_moni_state)
 
         # If monika is wearing a remover ACS, remove it.
-        for item_name in select_map.keys():
+        for item_name in list(select_map.keys()):
             sel_obj = select_map[item_name].selectable
             if sel_obj.remover:
                 spr_obj = sel_obj.get_sprobj()

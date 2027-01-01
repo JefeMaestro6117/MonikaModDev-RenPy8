@@ -598,7 +598,7 @@ init -3 python in mas_piano_keys:
         pygame.K_F15: "15",
         pygame.K_NUMLOCK: "NL",
         pygame.K_CAPSLOCK: "CL",
-        pygame.K_SCROLLOCK: "SL",
+        pygame.K_SCROLLLOCK: "SL",
         pygame.K_RSHIFT: "RS",
         pygame.K_LSHIFT: "LS",
         pygame.K_RCTRL: "RC",
@@ -607,8 +607,8 @@ init -3 python in mas_piano_keys:
         pygame.K_LALT: "LA",
         pygame.K_RMETA: "RM",
         pygame.K_LMETA: "LM",
-        pygame.K_RSUPER: "RW",
-        pygame.K_LSUPER: "LW"
+        pygame.K_RGUI: "RW",
+        pygame.K_LGUI: "LW"
     }
 
     # stringified version for JSON
@@ -1958,7 +1958,7 @@ init 800 python in mas_piano_keys:
         # We only include stock songs if the player's played them successfully before
         song_list = [
             (pnml.name, pnml, False, False)
-            for pnml in pnml_db.itervalues()
+            for pnml in pnml_db.values()
             if (pnml.name not in STOCK_SONG_NAMES or pnml.wins > 0)
         ]
 
@@ -2663,7 +2663,7 @@ init 810 python:
             # NOTE: highly recommend not adding too many detections
             self.pnml_list = []
             if self.mode == self.MODE_FREE:
-                for _pnml in mas_piano_keys.pnml_db.itervalues():
+                for _pnml in mas_piano_keys.pnml_db.values():
                     if _pnml.wins == 0:
                         self.pnml_list.append(_pnml)
                         _pnml._gen_pnm_sprites()
@@ -2862,7 +2862,7 @@ init 810 python:
             self.live_keymap = dict(mas_piano_keys.KEYMAP)
 
             # now apply adjustments
-            for key,real_key in persistent._mas_piano_keymaps.iteritems():
+            for key,real_key in list(persistent._mas_piano_keymaps.items()):
                 if (
                         real_key in self.live_keymap
                         and real_key == self.live_keymap[real_key]

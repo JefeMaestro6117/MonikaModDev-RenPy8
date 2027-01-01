@@ -1065,7 +1065,7 @@ init python:
 
             NOTE: uses mas_getEV
             """
-            for ev_label in persistent._mas_undo_action_rules.keys():
+            for ev_label in list(persistent._mas_undo_action_rules.keys()):
                 ev = mas_getEV(ev_label)
                 #Since we can have differing returns, we store this to use later
                 should_undo = MASUndoActionRule.evaluate_rule(ev)

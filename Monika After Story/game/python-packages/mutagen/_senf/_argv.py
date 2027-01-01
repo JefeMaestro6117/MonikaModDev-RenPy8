@@ -22,7 +22,7 @@
 
 import sys
 import ctypes
-import collections
+import collections.abc
 from functools import total_ordering
 
 from ._compat import PY2, string_types
@@ -57,7 +57,7 @@ def _get_win_argv():
 
 
 @total_ordering
-class Argv(collections.MutableSequence):
+class Argv(collections.abc.MutableSequence):
     """List[`fsnative`]: Like `sys.argv` but contains unicode
     keys and values under Windows + Python 2.
 

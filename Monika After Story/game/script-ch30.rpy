@@ -38,8 +38,8 @@ init -890 python in mas_globals:
     if tt_detected:
         store.persistent._mas_pm_has_went_back_in_time = True
 
-    #Internal renpy version check
-    is_r7 = renpy.version(True)[0] == 7
+    #Internal renpy version check (Ren'Py 7 and 8+ use the new image registry API)
+    is_r7 = renpy.version(True)[0] >= 7
 
     # Check whether or not the user uses a steam install
     is_steam = "steamapps" in renpy.config.basedir.lower()
@@ -323,23 +323,30 @@ init python:
     currentuser = None # start if with no currentuser
     if renpy.windows:
         try:
-            process_list = subprocess.check_output("wmic process get Description", shell=True).lower().replace("\r", "").replace(" ", "").split("\n")
+            process_list = subprocess.check_output("wmic process get Description", shell=True).decode("utf-8", errors="ignore").lower().replace("\r", "").replace(" ", "").split("\n")
         except:
-            pass
+            try:
+                _out = subprocess.check_output("tasklist /NH /FO CSV", shell=True)
+                process_list = [line.split(",")[0].strip('"').lower() for line in _out.decode("utf-8", errors="ignore").splitlines() if line.strip()]
+            except:
+                pass
+    else:
         try:
-            for name in ('LOGNAME', 'USER', 'LNAME', 'USERNAME'):
-                user = os.environ.get(name)
-                if user:
-                    currentuser = user
+            _out = subprocess.check_output(["ps", "-e", "-o", "comm="])
+            process_list = [line.strip().lower() for line in _out.decode("utf-8", errors="ignore").splitlines() if line.strip()]
         except:
             pass
-
     try:
-        renpy.file("../characters/monika.chr")
-        initial_monika_file_check = True
+        for name in ('LOGNAME', 'USER', 'LNAME', 'USERNAME'):
+            user = os.environ.get(name)
+            if user:
+                currentuser = user
+                break
     except:
-        #Monika will mention that you don't have a char file in ch30_main instead
         pass
+
+    if os.path.isfile(os.path.join(config.basedir, "characters", "monika.chr")):
+        initial_monika_file_check = True
 
 
     # name changes if necessary
@@ -968,7 +975,7 @@ init 999 python in mas_reset:
         else:
             store.mas_lockGame("nou")
 
-        for game_name, game_startlabel in game_unlock_db.iteritems():
+        for game_name, game_startlabel in game_unlock_db.items():
             # unlock if we've seen the label
             if store.mas_getEVL_shown_count(game_startlabel) > 0:
                 store.mas_unlockGame(game_name)
@@ -1585,10 +1592,10 @@ label spaceroom(start_bg=None, hide_mask=None, hide_monika=False, dissolve_all=F
         # add show/hide statements for decos
         if bg_change_info is not None:
             if not scene_change:
-                for h_adf in bg_change_info.hides.itervalues():
+                for h_adf in bg_change_info.hides.values():
                     h_adf.hide()
 
-            for s_tag, s_info in bg_change_info.shows.iteritems():
+            for s_tag, s_info in bg_change_info.shows.items():
                 s_tag_real, s_adf = s_info
                 s_adf.show(s_tag_real)
 

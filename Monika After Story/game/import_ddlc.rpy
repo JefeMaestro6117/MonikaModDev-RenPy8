@@ -14,7 +14,7 @@ init python:
 
         fo = open(dumppath, "w")
 
-        for key in sorted(dumped_persistent.iterkeys()):
+        for key in sorted(dumped_persistent.keys()):
             fo.write(str(key) + ' - ' + str(type(dumped_persistent[key])) + ' >>> '+ str(dumped_persistent[key]) + '\n\n')
 
         fo.close()
@@ -50,29 +50,33 @@ label import_ddlc_persistent:
         pause 0.3
         return
 
-    python:
+    python hide:
+        import os
         #NOTE: import glob alone causes a LOT of lag. We're just importing what we need here
         from glob import glob
+        global ddlc_save_path
 
         # Check for saves in platform-specific location.
         if renpy.macintosh:
-            rv = "~/Library/RenPy/"
-            check_path = os.path.expanduser(rv)
+            check_path = os.path.expanduser("~/Library/RenPy")
 
         elif renpy.windows:
             if 'APPDATA' in os.environ:
-                check_path =  os.environ['APPDATA'] + "/RenPy/"
+                check_path = os.path.join(os.environ['APPDATA'], "RenPy")
             else:
-                rv = "~/RenPy/"
-                check_path = os.path.expanduser(rv)
+                check_path = os.path.expanduser("~/RenPy")
 
         else:
-            rv = "~/.renpy/"
-            check_path = os.path.expanduser(rv)
+            check_path = os.path.expanduser("~/.renpy")
 
-        ddlc_save_path = glob(check_path + 'DDLC/persistent')
+        # Prioritize isolated Python 3 DDLC save directory first
+        ddlc_save_path = sorted(glob(os.path.join(check_path, 'DDLC-*-py3', 'persistent')))
         if not ddlc_save_path:
-            ddlc_save_path = glob(check_path + 'DDLC-*/persistent')
+            ddlc_save_path = sorted(glob(os.path.join(check_path, 'DDLC-py3', 'persistent')))
+        if not ddlc_save_path:
+            ddlc_save_path = sorted(glob(os.path.join(check_path, 'DDLC', 'persistent')))
+        if not ddlc_save_path:
+            ddlc_save_path = sorted(glob(os.path.join(check_path, 'DDLC-*', 'persistent')))
 
     #We have something to import
     if ddlc_save_path:
@@ -99,12 +103,14 @@ label import_ddlc_persistent:
                 return
 
     #Open the persistent save file as ddlc_persistent
-    python:
+    python hide:
+        import zlib
+        global ddlc_persistent
         #Open the persistent save file at ddlc_save_path
         ddlc_persistent = None
         try:
             with open(ddlc_save_path, "rb") as ddlc_pfile:
-                ddlc_persistent = mas_dockstat.cPickle.loads(ddlc_pfile.read().decode("zlib"))
+                ddlc_persistent = renpy.compat.pickle.loads(zlib.decompress(ddlc_pfile.read()))
 
         except Exception as e:
             store.mas_utils.mas_log.error("Failed to read/decode DDLC persistent: {0}".format(e))

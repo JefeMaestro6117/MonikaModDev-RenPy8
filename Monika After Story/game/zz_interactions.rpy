@@ -100,8 +100,8 @@ init -10 python in mas_interactions:
                 [1] zoom level
                 [2] clickzone
             """
-            for zl, zl_d in self._zoom_cz.iteritems():
-                for zone_key, cz in zl_d.iteritems():
+            for zl, zl_d in self._zoom_cz.items():
+                for zone_key, cz in zl_d.items():
                     yield zone_key, zl, cz
 
         def _debug(self, value):
@@ -147,7 +147,7 @@ init -10 python in mas_interactions:
             self._zones.pop(zone_key)
 
             # remove from zoom levels
-            for zone_d in self._zoom_cz.itervalues():
+            for zone_d in list(self._zoom_cz.values()):
                 if zone_key in zone_d:
                     zone_d.pop(zone_key)
 
@@ -159,7 +159,7 @@ init -10 python in mas_interactions:
                 zone_key - key of the clickzone to change
                 value - value to set disabled to
             """
-            for zl_d in self._zoom_cz.itervalues():
+            for zl_d in self._zoom_cz.values():
                 cz = zl_d.get(zone_key, None)
                 if cz is not None:
                     cz.disabled = value
@@ -174,7 +174,7 @@ init -10 python in mas_interactions:
             # get zoom level dict containing clickzones
             zl_set = self._zoom_cz.get(zoom_level, {})
 
-            for zone_key, cz in self._zones.iteritems():
+            for zone_key, cz in self._zones.items():
 
                 # only add clickzones that dont already exist
                 if zone_key not in zl_set:

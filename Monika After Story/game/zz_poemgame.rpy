@@ -162,6 +162,8 @@ init -4 python:
             with renpy.file(wordfile) as words:
                 for line in words:
 
+                    if isinstance(line, bytes):
+                        line = line.decode("utf-8", errors="ignore")
                     line = line.strip()
 
                     if line == '' or line[0] == '#': continue
@@ -1408,7 +1410,7 @@ label mas_poem_minigame (flow,music_filename=audio.t4,show_monika=True,
                 # figure out the winner
                 largest = ""
                 largestVal = 0
-                for girl,points in points.iteritems():
+                for girl,points in points.items():
                     if points > largestVal:
                         largest = girl
                         largestVal = points

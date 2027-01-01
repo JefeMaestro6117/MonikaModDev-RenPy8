@@ -345,7 +345,7 @@ init python in mas_chess:
             'b': 0
         }
 
-        side_indeces = range(0, 16)
+        side_indeces = list(range(0, 16))
         random.shuffle(side_indeces)
         # Subtract points worth 14 pawns
         # (skip one pawn to get some free points for replacement)
@@ -651,7 +651,7 @@ label game_chess:
         # quicksave holds the pgn game in plaintext
         python:
             quicksaved_game = chess.pgn.read_game(
-                StringIO.StringIO(persistent._mas_chess_quicksave)
+                StringIO(persistent._mas_chess_quicksave)
             )
 
             quicksaved_game = mas_chess._checkInProgressGame(
@@ -1297,8 +1297,9 @@ label mas_chess_savegame(silent=False, allow_return=True):
                     #TODO: Jump with args
                     jump .save_start
 
-    python:
-        with open(file_path, "w") as pgn_file:
+    python hide:
+        global display_file_path
+        with open(file_path, "w", encoding="utf-8") as pgn_file:
             pgn_file.write(str(new_pgn_game))
 
         # internal save too if in progress
@@ -1948,7 +1949,7 @@ init python:
     import random
     import pygame
     import threading
-    import StringIO
+    from io import StringIO
     import os
 
     #Only add the chess_games folder if we can even do chess
@@ -2332,7 +2333,7 @@ init python:
             self.piece_map = dict()
 
             #And refill it
-            for position, Piece in self.board.piece_map().iteritems():
+            for position, Piece in self.board.piece_map().items():
                 MASPiece.fromPiece(
                     Piece,
                     MASChessDisplayableBase.square_to_board_coords(position),
@@ -2591,7 +2592,7 @@ init python:
                 renderer.blit(highlight_yellow, MASChessDisplayableBase.board_coords_to_screen_coords(hl))
 
             #Draw the pieces on the Board renderer.
-            for piece_location, Piece in self.piece_map.iteritems():
+            for piece_location, Piece in self.piece_map.items():
                 #Unpack the location
                 ix, iy = piece_location
 
@@ -2877,7 +2878,7 @@ init python:
 
         IMG_MAP = {
             color + (symbol.upper() if color == "w" else symbol): Image("mod_assets/games/chess/pieces/{0}{1}.png".format(color, (symbol.upper() if color == "w" else symbol)))
-            for color in FP_COLOR_LOOKUP.itervalues()
+            for color in FP_COLOR_LOOKUP.values()
             for symbol in mas_chess.PIECE_POOL
         }
 
@@ -2922,6 +2923,9 @@ init python:
             if not isinstance(other, MASPiece):
                 return False
             return self.symbol == other.symbol
+
+        def __hash__(self):
+            return hash(self.symbol)
 
         def __repr__(self):
             """

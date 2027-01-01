@@ -33,7 +33,7 @@ python early:
     ## This generally should not be changed, and if it is, should always be a
     ## literal string, not an expression.
 
-    renpy.config.save_directory = "Monika After Story"
+    renpy.config.save_directory = "Monika After Story-py3"
 
 init -1200 python:
 ## Sounds and music ############################################################

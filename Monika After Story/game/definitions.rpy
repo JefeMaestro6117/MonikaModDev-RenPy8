@@ -55,6 +55,9 @@ python early:
         def __eq__(self, other):
             return False
 
+        def __hash__(self):
+            return object.__hash__(self)
+
         def __ne__(self, other):
             return False
 
@@ -67,11 +70,16 @@ python early:
         def __nonzero__(self):
             return False
 
+        def __bool__(self):
+            return False
+
 
     # clear this so no more traceback. We expect node loops anyway
     renpy.execution.check_infinite_loop = dummy
 
-    class MASFormatter(renpy.substitutions.Formatter):
+    import string as _mas_string
+
+    class MASFormatter(_mas_string.Formatter):
         """
         Our string formatter that uses more
         advanced formatting rules compared to the RenPy one
@@ -107,7 +115,7 @@ python early:
                     if object_name in scope:
                         stores_names_list = [
                             store_module_name
-                            for store_module_name, store_module in sys.modules.iteritems()
+                            for store_module_name, store_module in sys.modules.items()
                             if store_module and store_module.__dict__ is scope
                         ]
                         if stores_names_list:
@@ -164,7 +172,7 @@ python early:
                         # convert the accessor only if obj isn't a dict
                         # so the accessor is always a long for other iterables
                         if not isinstance(obj, dict):
-                            i = long(i)
+                            i = int(i)
 
                         obj = obj[i]
 
@@ -266,8 +274,9 @@ python early:
                 #If this is a Monika sprite and it doesn't exist, we should try to generate it
                 #We did some sanity checks, but just in case will use a try/except block
                 try:
-                    #Reset name
+                    #Reset name and args
                     name = self.name
+                    args = []
                     #Generate
                     store.mas_sprites.generate_images(name[1])
                     #Try to get the img again
@@ -344,7 +353,7 @@ python early:
             f = io.BytesIO(self.data)
             return renpy.display.pgrender.load_image(f, self.filename)
 
-    class MASAudioData(unicode):
+    class MASAudioData(str):
         """
         NOTE: This is temporal plaster-fix to renpy, use on your own risk,
             this class and all support for it will be completely gone with r8
@@ -355,7 +364,7 @@ python early:
         """
 
         def __new__(cls, data, filename):
-            rv = unicode.__new__(cls, filename)
+            rv = str.__new__(cls, filename)
             rv.data = data
             return rv
 
@@ -912,7 +921,7 @@ python early:
 
                     # if the lock exists, then iterate through the names
                     # and only update items that are unlocked
-                    for name,index in Event.T_EVENT_NAMES.iteritems():
+                    for name,index in Event.T_EVENT_NAMES.items():
 
                         if not lock_entry[index]:
                             stored_data_list[index] = data_row[index]
@@ -963,6 +972,9 @@ python early:
             if isinstance(self, other.__class__):
                 return self.eventlabel == other.eventlabel
             return False
+
+        def __hash__(self):
+            return hash(self.eventlabel)
 
         def __ne__(self, other):
             """
@@ -1268,7 +1280,7 @@ python early:
             ASSUMES:
                 mas_all_ev_db
             """
-            for ev in mas_all_ev_db.itervalues():
+            for ev in mas_all_ev_db.values():
                 if ev.conditional is not None:
                     try:
                         renpy.python.py_eval_bytecode(cls._conditional_cache[ev.conditional])
@@ -1737,7 +1749,7 @@ python early:
             filt_ev_dict = dict()
 
             # python 2
-            for k,v in events.iteritems():
+            for k,v in events.items():
                 # time to apply filtering rules
                 if Event._filterEvent(v, **flt_args):
                     filt_ev_dict[k] = v
@@ -1822,7 +1834,7 @@ python early:
 
             _now = datetime.datetime.now()
 
-            for ev_label,ev in events.iteritems():
+            for ev_label,ev in events.items():
                 # TODO: honestly, we should index events with conditionals
                 #   so we only check what needs to be checked. Its a bit of an
                 #   annoyance to check all of these properties once per minute.
@@ -1991,7 +2003,7 @@ python early:
 
             _now = datetime.datetime.now()
 
-            for ev_label,ev in ev_dict.iteritems():
+            for ev_label,ev in ev_dict.items():
                 # TODO: same TODO as in checkConditionals.
                 #   indexing would be smarter.
 
@@ -2080,7 +2092,7 @@ python early:
             available_events = dict()
 
             # iterate over each event in the given events dict
-            for label, event in events.iteritems():
+            for label, event in events.items():
                 if Event._checkRepeatRule(event, check_time, defval=False):
 
                     if event.monikaWantsThisFirst():
@@ -2129,7 +2141,7 @@ python early:
             available_events = dict()
 
             # iterate over each event in the given events dict
-            for label, event in events.iteritems():
+            for label, event in events.items():
 
                 # check if the event contains a MASFarewellRule and evaluate it
                 if Event._checkFarewellRule(event):
@@ -2184,7 +2196,7 @@ python early:
             available_events = dict()
 
             # iterate over each event in the given events dict
-            for label, event in events.iteritems():
+            for label, event in events.items():
 
                 # check if the event contains a MASAffectionRule and evaluate it
                 if Event._checkAffectionRule(event,keepNoRule=keepNoRule):
@@ -3793,7 +3805,7 @@ python early:
 
             RETURNS: iter of ex prop names and values
             """
-            return (item for item in self.ex_props.iteritems())
+            return (item for item in self.ex_props.items())
 
         def ex_pop(self, key, default=None):
             """
@@ -3826,7 +3838,7 @@ python early:
 
                 props = [
                     "{0}: {1}".format(key, value)
-                    for key, value in ex_props.iteritems()
+                    for key, value in ex_props.items()
                 ]
                 return "<exprops: ({0})>".format(", ".join(props))
 
@@ -4416,7 +4428,7 @@ init -995 python in mas_utils:
         """
         # check dicts
         if data is not None:
-            for value in data.itervalues():
+            for value in data.values():
                 if value is not None:
                     return False
 
@@ -4795,7 +4807,7 @@ init -100 python in mas_utils:
     import random
     import os
     import math
-    from cStringIO import StringIO as fastIO
+    from io import BytesIO as fastIO
     from collections import defaultdict
     import functools
 
@@ -5346,7 +5358,7 @@ init -100 python in mas_utils:
 
         # generate random bytes
         while _byte_count < size:
-            data.write(chr(random.randint(0, 255)))
+            data.write(bytes([random.randint(0, 255)]))
             _byte_count += 1
 
         # reset state
@@ -5727,7 +5739,18 @@ init -1 python:
                 return subprocess.check_output(
                     "wmic process get Description",
                     shell=True
-                ).lower().replace("\r", "").replace(" ", "").split("\n")
+                ).decode("utf-8", errors="ignore").lower().replace("\r", "").replace(" ", "").split("\n")
+            except:
+                try:
+                    out = subprocess.check_output("tasklist /NH /FO CSV", shell=True)
+                    return [line.split(",")[0].strip('"').lower() for line in out.decode("utf-8", errors="ignore").splitlines() if line.strip()]
+                except:
+                    pass
+        else:
+            import subprocess
+            try:
+                out = subprocess.check_output(["ps", "-e", "-o", "comm="])
+                return [line.strip().lower() for line in out.decode("utf-8", errors="ignore").splitlines() if line.strip()]
             except:
                 pass
         return []
@@ -6804,7 +6827,7 @@ init 21 python:
         renpy.exports.mode("input")
 
         roll_forward = renpy.exports.roll_forward_info()
-        if not isinstance(roll_forward, basestring):
+        if not isinstance(roll_forward, str):
             roll_forward = None
 
         # use previous data in rollback

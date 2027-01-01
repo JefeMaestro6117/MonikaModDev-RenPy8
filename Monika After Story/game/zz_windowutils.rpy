@@ -297,7 +297,7 @@ init python in mas_windowutils:
 
         ASSUMES: OS IS WINDOWS (renpy.windows)
         """
-        return unicode(GetWindowText(GetForegroundWindow()))
+        return str(GetWindowText(GetForegroundWindow()))
 
     def _getActiveWindowHandle_Linux():
         """
@@ -319,7 +319,8 @@ init python in mas_windowutils:
             active_winname_prop = active_winobj.get_full_property(NET_WM_NAME, 0)
 
             if active_winname_prop is not None:
-                active_winname = unicode(active_winname_prop.value, encoding = "utf-8")
+                val = active_winname_prop.value
+                active_winname = val.decode("utf-8", errors="ignore") if isinstance(val, bytes) else str(val)
                 return active_winname.replace("\n", "")
 
             else:
@@ -749,7 +750,7 @@ init python:
             return
 
         active_window_handle = mas_getActiveWindowHandle()
-        for ev_label, ev in mas_windowreacts.windowreact_db.iteritems():
+        for ev_label, ev in mas_windowreacts.windowreact_db.items():
             if (
                 Event._filterEvent(ev, unlocked=True, aff=store.mas_curr_affection)
                 and ev.checkConditional()
@@ -770,7 +771,7 @@ init python:
         IN:
             List of ev_labels to exclude from being unlocked
         """
-        for ev_label, ev in mas_windowreacts.windowreact_db.iteritems():
+        for ev_label, ev in mas_windowreacts.windowreact_db.items():
             if ev_label not in excluded:
                 ev.unlocked=True
 

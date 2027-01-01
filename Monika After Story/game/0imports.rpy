@@ -234,67 +234,10 @@ init -1505 python in mas_can_import:
 
         def import_try(self):
             """
-            Also adjusts httplib.
-
-            this is a hack.
+            Uses Python 3 native ssl module directly.
             """
-            import sys
-
-            ssl_pkg = "python-packages/ssl"
-            bit64 = "x86_64"
-            bit32 = "i686"
-            new_ssl = None
-
-            if platform.system() == "Windows":
-                sys.path.append(os.path.normcase(os.path.join(
-                    renpy.config.gamedir,
-                    ssl_pkg,
-                    "windows/32/",
-                )))
-
-                import win32_ssl
-                new_ssl = win32_ssl
-
-            elif platform.system() == "Linux":
-
-                if platform.machine() == bit64:
-                    sys.path.append(os.path.normcase(os.path.join(
-                        renpy.config.gamedir,
-                        ssl_pkg,
-                        "linux/64/",
-                    )))
-
-                    import linux64_ssl
-                    new_ssl = linux64_ssl
-
-                elif platform.machine() == bit32:
-                    sys.path.append(os.path.normcase(os.path.join(
-                        renpy.config.gamedir,
-                        ssl_pkg,
-                        "linux/32/",
-                    )))
-
-                    import linux32_ssl
-                    new_ssl = linux32_ssl
-
-            elif platform.system() == "Darwin" and platform.machine() == bit64:
-                sys.path.append(os.path.normcase(os.path.join(
-                    renpy.config.gamedir,
-                    ssl_pkg,
-                    "mac/64/",
-                )))
-
-                import mac64_ssl
-                new_ssl = mac64_ssl
-
-            if new_ssl is None:
-                return False
-
-            # overwrties httplib's ssl ref so later HTTPS will work.
-            self._set_sys_module(new_ssl)
-            import httplib
-            httplib.ssl = new_ssl
-            return True
+            import ssl
+            return ssl is not None
 
 
 init -1510 python in mas_can_import:

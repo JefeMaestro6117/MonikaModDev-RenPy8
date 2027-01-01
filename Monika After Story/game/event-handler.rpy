@@ -33,7 +33,7 @@ init -999 python in mas_ev_data_ver:
     # must be before -900 so we can use in persistent backup/cleanup
 
     # need to use real lists and dicts here
-    import __builtin__
+    import builtins
 
     # special store dedicated to verification of Event-based data
     import datetime
@@ -86,11 +86,10 @@ init -999 python in mas_ev_data_ver:
         val_type = type(val)
         if val_type in (
                 str,
-                unicode,
+                bytes,
                 bool,
                 int,
                 float,
-                long,
                 complex,
                 datetime.timedelta,
                 datetime.date,
@@ -103,10 +102,10 @@ init -999 python in mas_ev_data_ver:
 
         # list types
         if val_type in (
-                __builtin__.list,
+                builtins.list,
                 renpy.python.RevertableList,
-                __builtin__.set,
-                __builtin__.frozenset,
+                builtins.set,
+                builtins.frozenset,
                 renpy.python.RevertableSet,
                 tuple,
         ):
@@ -116,7 +115,7 @@ init -999 python in mas_ev_data_ver:
             return True
 
         # dict types
-        if val_type in (__builtin__.dict, renpy.python.RevertableDict):
+        if val_type in (builtins.dict, renpy.python.RevertableDict):
             for sub_key in val:
                 if (
                         not __strict_can_pickle(sub_key)
@@ -136,11 +135,11 @@ init -999 python in mas_ev_data_ver:
 
 
     def _verify_dict(val, allow_none=True):
-        return _verify_item(val, __builtin__.dict, allow_none)
+        return _verify_item(val, builtins.dict, allow_none)
 
 
     def _verify_list(val, allow_none=True):
-        return _verify_item(val, __builtin__.list, allow_none)
+        return _verify_item(val, builtins.list, allow_none)
 
 
     def _verify_dt(val, allow_none=True):
@@ -175,7 +174,7 @@ init -999 python in mas_ev_data_ver:
         if val is None:
             return allow_none
 
-        return isinstance(val, str) or isinstance(val, unicode)
+        return isinstance(val, str)
 
 
     def _verify_td(val, allow_none=True):
@@ -192,7 +191,7 @@ init -999 python in mas_ev_data_ver:
         if val is None:
             return allow_none
 
-        return isinstance(val, __builtin__.list) or isinstance(val, tuple)
+        return isinstance(val, builtins.list) or isinstance(val, tuple)
 
 
     def _verify_tuli_nn(val):
@@ -353,7 +352,7 @@ init -950 python in mas_ev_data_ver:
         if per_db is None:
             return
 
-        for ev_label in per_db.keys():
+        for ev_label in list(per_db.keys()):
             # pull out the data
             ev_line = per_db[ev_label]
 
@@ -480,7 +479,7 @@ init 6 python:
     # mainly to create centralized database for calendar lookup
     # (and possible general db lookups)
     mas_all_ev_db = {}
-    for code,ev_db in mas_all_ev_db_map.iteritems():
+    for code,ev_db in mas_all_ev_db_map.items():
         mas_all_ev_db.update(ev_db)
 
     del code, ev_db
@@ -593,6 +592,9 @@ init 6 python:
                 return self._ev == other
             return False
 
+        def __hash__(self):
+            return object.__hash__(self)
+
         def __ne__(self, other):
             if self._ev is None:
                 return False
@@ -668,7 +670,7 @@ init 6 python:
         if ev is None:
             return False
 
-        for attr, new_value in kwargs.iteritems():
+        for attr, new_value in kwargs.items():
             setattr(ev, attr, new_value)
 
         return True
@@ -1891,7 +1893,7 @@ init -1 python in evhand:
         Goes through the year setblacklist and removes expired entries
         """
         now_dt = datetime.datetime.now()
-        for evl in store.persistent._mas_ev_yearset_blacklist.keys():
+        for evl in list(store.persistent._mas_ev_yearset_blacklist.keys()):
             if store.persistent._mas_ev_yearset_blacklist[evl] <= now_dt:
                 store.persistent._mas_ev_yearset_blacklist.pop(evl)
 
@@ -2974,7 +2976,7 @@ init python:
         # get locked pool topics that are not banned from unlocking
         pool_evs = [
             ev
-            for ev in evhand.event_database.itervalues()
+            for ev in evhand.event_database.values()
             if (
                 Event._filterEvent(ev, unlocked=False, pool=True)
                 and "no_unlock" not in ev.rules
@@ -3702,7 +3704,7 @@ label mas_bookmarks_unbookmark(bookmarks_items):
     # sanity check that the user selected something
     if bookmarks_to_remove:
         python:
-            for ev_label in bookmarks_to_remove.iterkeys():
+            for ev_label in bookmarks_to_remove.keys():
                 # remove the bookmark from persist (if in it)
                 if ev_label in persistent._mas_player_bookmarked:
                     persistent._mas_player_bookmarked.remove(ev_label)

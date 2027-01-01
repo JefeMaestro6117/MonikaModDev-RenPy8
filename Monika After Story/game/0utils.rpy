@@ -429,7 +429,7 @@ python early in mas_utils:
         RAISES:
             DeprecationWarning - if should_raise is True
         """
-        if isinstance(deprecated, basestring):
+        if isinstance(deprecated, str):
             deprecated = deprecated.capitalize()
 
         else:

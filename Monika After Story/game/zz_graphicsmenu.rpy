@@ -359,7 +359,7 @@ label mas_gmenu_start:
 
     if sel_render != curr_render:
         # a different renderer was selected, time to adjust the environment
-        python:
+        python hide:
             env_file = config.basedir + "/environment.txt"
             env_file = env_file.replace("\\", "/")
             env_var = 'RENPY_RENDERER="{0}"'
@@ -372,12 +372,12 @@ label mas_gmenu_start:
 
                 except:
                     # failure to remove file, open the file and write to it
-                    with open(env_file, "w") as outfile:
+                    with open(env_file, "w", encoding="utf-8") as outfile:
                         outfile.write(env_var.format("auto"))
 
             else:
                 # otherwise, new renderer, please write the file
-                with open(env_file, "w") as outfile:
+                with open(env_file, "w", encoding="utf-8") as outfile:
                     outfile.write(env_var.format(sel_render))
 
         # now with a new renderer selected, quit
