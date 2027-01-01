@@ -8400,7 +8400,7 @@ python early:
 
             if self.uses < self.max_uses:
                 self.uses += 1
-                exp_pool = filter(lambda exp: exp.check_aff() and exp.check_conditional(), self.exps)
+                exp_pool = list(filter(lambda exp: exp.check_aff() and exp.check_conditional(), self.exps))
                 exp = MASMoniIdleExpRngGroup.weighted_choice(exp_pool)
 
                 if exp is not None and not exp.repeatable:

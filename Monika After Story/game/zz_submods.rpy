@@ -119,7 +119,7 @@ init -991 python in mas_submod_utils:
 
             #Now we verify that the version number is something proper
             try:
-                map(int, version.split('.'))
+                list(map(int, version.split('.')))
             except:
                 raise SubmodError("Version number '{0}' is invalid.".format(version))
 
@@ -159,7 +159,7 @@ init -991 python in mas_submod_utils:
             OUT:
                 List of integers representing the version number
             """
-            return map(int, self.version.split('.'))
+            return list(map(int, self.version.split('.')))
 
         def hasUpdated(self):
             """
@@ -177,7 +177,7 @@ init -991 python in mas_submod_utils:
                 return False
 
             try:
-                old_vers = map(int, old_vers.split('.'))
+                old_vers = list(map(int, old_vers.split('.')))
 
             #Persist data was bad, we'll replace it with something safe and return False as we need not check more
             except:
@@ -257,7 +257,7 @@ init -991 python in mas_submod_utils:
 
                 NOTE: Does not handle errors as to get here, formats must be correct regardless
                 """
-                return map(int, version.split('.'))
+                return list(map(int, version.split('.')))
 
             for submod in submod_map.values():
                 for dependency, minmax_version_tuple in submod.dependencies.items():
@@ -452,7 +452,7 @@ init -980 python in mas_submod_utils:
                 use_instead_msg_fmt="Wrap your callable in '{use_instead}' to provide it args/kwargs."
             )
             #Too many args
-            if len(args) > len(inspect.getargspec(_function).args):
+            if len(args) > len(inspect.getfullargspec(_function).args):
                 store.mas_utils.mas_log.error("Too many args provided for function {0}".format(_function.__name__))
                 return False
 
@@ -545,7 +545,7 @@ init -980 python in mas_submod_utils:
             args = ()
 
         #Too many args provided
-        elif len(args) > len(inspect.getargspec(_function).args):
+        elif len(args) > len(inspect.getfullargspec(_function).args):
             store.mas_utils.mas_log.error("Too many args provided for function {0}".format(_function.__name__))
             return False
 
