@@ -1,6 +1,7 @@
-> [!NOTE]
-> **Nota sobre este fork (Python 3 / Ren'Py 8.6.2):**
-> Este fork se hizo con ayuda de IA porque la versión oficial (Python 2 / Ren'Py 6) falla mucho en mi sistema con CachyOS. No intenta ser una distribución oficial ni de uso masivo, pero cualquiera es libre de usarlo como referencia o hacer otro fork más serio.
+> [!IMPORTANT]
+> **About this fork (Python 3 / Ren'Py 8.6.2):**
+> - This fork was created with the help of AI because the official version frequently breaks on my CachyOS system. It is **not** intended for mass use or as an official distribution, though anyone is free to use it as a reference or create a more serious fork.
+> - **Compatibility warning:** This build **only works on a modified version of DDLC that has also been ported to Python 3 and Ren'Py 8**. Do **not** install it over a standard (Python 2 / Ren'Py 6) copy of DDLC.
 
 ![Monika After Story](https://github.com/Monika-After-Story/MonikaModDev/blob/master/Monika%20After%20Story/game/mod_assets/menu_new.png?raw=True)
 
